@@ -10,7 +10,8 @@ Diploma project. Python package name: `pianoscribe`.
 | HarmoNet + Arranger | Melody → chords → richer piano arrangement | Phase 4 |
 | API + web app | Upload, view, play, enrich | Phase 5 |
 | Data pipeline | Downloads, preprocessing, leakage-safe splits | Phase 0 ✓ |
-| **Evaluation + MAESTRO-Wild** | Metrics, real-world test conditions, benchmark runner | **Phase 1** |
+| Evaluation + MAESTRO-Wild | Metrics, real-world test conditions, benchmark runner | Phase 1 ✓ |
+| **Transcription cloak** | Protects recordings against unauthorized transcription | **Security** |
 
 ## Setup (macOS or Linux)
 
@@ -83,6 +84,31 @@ Metrics follow the field's standard (mir_eval): note F1 with 50 ms onset toleran
 with offsets, with offsets + velocity, and frame F1. Reference offsets are extended by the
 sustain pedal, as in the MAESTRO papers.
 
+## Security: transcription cloak
+
+Protects a recording against unauthorized transcription. The musician runs the cloak
+before publishing; it adds a quiet, optimized perturbation that makes transcription models
+miss the notes while the music sounds the same.
+
+- **Threat model:** the adversary runs an automatic transcription model on published
+  audio, possibly after re-recording it (room, noise, phone). The owner wants the notes
+  not to be extractable.
+- **Method:** projected gradient descent against the model's onset and frame outputs,
+  using the model's own transcription of the original as the notes to erase (no ground
+  truth needed). After each step the perturbation is projected under a masking limit: in
+  every time-frequency bin it stays `margin_db` below the music. Robustness training
+  randomly re-records the cloaked audio with *training* rooms and noises.
+- **Evaluation:** MAESTRO-Wild *test* rooms and noises, never seen during cloaking.
+  Inaudibility: SNR, energy above the masking limit, and (later) a listening test.
+
+```bash
+uv run python scripts/run_cloak.py --max-pieces 3 --max-seconds 30 --steps 60
+```
+
+Results go to `outputs/cloak/<tag>/` (summary.md, results.csv, and original/cloaked audio
+to listen to). The Apple GPU (MPS) fails on the model's GRU layers, so on a Mac this runs
+on CPU, about 3 s of compute per second of audio per 5 steps.
+
 ## Tests
 
 ```bash
@@ -93,7 +119,7 @@ uv run pytest
 
 ```
 configs/        paths and (later) Hydra configs
-pianoscribe/    the Python package (data/, models/, score/, enrich/, eval/ ...)
+pianoscribe/    the Python package (data/, eval/, security/, transcribers/ ...)
 scripts/        download, preprocess, split builders
 tests/          unit tests
 data/           datasets (git-ignored)
